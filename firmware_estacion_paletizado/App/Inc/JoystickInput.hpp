@@ -1,7 +1,8 @@
 /**
  * @file JoystickInput.hpp
- * @brief Acceso a hardware crudo del joystick: lecturas ADC via DMA y boton fisico con antirrebote.
+ * @brief Acceso a hardware crudo del joystick: lecturas ADC via DMA y boton fisico (click del stick).
  * @note Sin logica de calibracion/DSP. Ver JoystickFilter para el procesamiento de senal.
+ * @note El antirrebote del boton lo resuelve Pulsador (compartido con los pulsadores de panel).
  * @note Incluye un filtro decimador tipo "integrate-and-dump": el ADC/DMA refresca el buffer
  * compartido a ~11.9kHz de forma continua, muy por encima de los 100Hz a los que el joystick
  * se muestrea realmente (ver Config::JOYSTICK_SAMPLE_PERIOD_MS). Sin promediar las muestras
@@ -17,6 +18,7 @@
 
 #include <stdint.h>
 #include "stm32f1xx_hal.h"
+#include "Pulsador.hpp"
 
 class JoystickInput {
 private:
@@ -24,14 +26,7 @@ private:
 	volatile uint32_t* ptr_raw_x;		/**< Puntero al registro en RAM actualizado por DMA para el Eje X */
 	volatile uint32_t* ptr_raw_y;		/**< Puntero al registro en RAM actualizado por DMA para el Eje Y */
 
-	GPIO_TypeDef* puerto_sw;			/**< Puerto GPIO asignado al boton fisico*/
-	uint16_t pin_sw;					/**< Pin GPIO asignado al boton fisico*/
-
-	// Control Antirrebote
-	volatile uint32_t tiempo_inicio_debounce;	/**< Marca de tiempo (ms) en que se detecto la interrupcion inicial */
-	volatile bool en_proceso_debounce;			/**< Bandera que indica si existe una evaluacion de pulsacion en curso */
-
-	static constexpr uint32_t RETARDO_ANTIRREBOTE_MS = 50;
+	Pulsador _pulsador;					/**< Boton fisico del stick (SW) con antirrebote */
 
 	// Filtro decimador (integrate-and-dump): acumula crudo cada vuelta del loop, se promedia
 	// y se reinicia una vez por ciclo de muestreo (100Hz). Ver AcumularMuestra().
