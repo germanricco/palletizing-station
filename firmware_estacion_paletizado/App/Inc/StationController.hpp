@@ -12,6 +12,7 @@
 #define STATION_CONTROLLER_HPP
 
 #include "Joystick.hpp"
+#include "Pulsador.hpp"
 #include "Servo.hpp"
 #include "Actuador.hpp"
 #include "Cinta.hpp"
@@ -137,11 +138,14 @@ public:
 	 * @param servoBase Actuador principal del primer grado de libertad.
 	 * @param efectorFinal Controlador del circuito neumático (Bomba y Válvula).
 	 * @param cinta Sub-maquina de la cinta transportadora (Motor DC + Sensor IR de fin de cinta).
+	 * @param pulsadorStop Pulsador de panel STOP (equivalente fisico de M00).
+	 * @param pulsadorReset Pulsador de panel RESET (equivalente fisico de M999).
 	 */
     Controller(TerminalSerial& terminal,
                Joystick& joystickIzquierdo, Joystick& joystickDerecho,
                Servo& servoBase, Servo& servoHombro, Servo& servoCodo,
-			   Actuador& efectorFinal, Cinta& cinta);
+			   Actuador& efectorFinal, Cinta& cinta,
+			   Pulsador& pulsadorStop, Pulsador& pulsadorReset);
 
     /**
      * @brief Inicializa el estado del controlador y prepara la FSM.
@@ -182,6 +186,9 @@ private:
     Actuador& _efectorFinal;
 
     Cinta& _cinta;
+
+    Pulsador& _pulsadorStop;
+    Pulsador& _pulsadorReset;
 
     // --- Variables de Estado Interno del Controlador ---
     GlobalState _state;
@@ -265,6 +272,10 @@ private:
     void runCurrentState(void);
     CommandResult handleUartLine(const char* rawLine, uint32_t nowMs);
     void processStateLocalCommand(const char* rawLine);
+    const char* intentarResetDeFalla(uint32_t nowMs);
+
+    // Pulsadores de panel (STOP / RESET)
+    void procesarPulsadoresPanel(uint32_t nowMs);
 
     // Rutinas de Accion
     void detenerActuadoresManuales(void);
