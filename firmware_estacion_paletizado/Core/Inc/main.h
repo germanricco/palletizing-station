@@ -80,6 +80,12 @@ void Error_Handler(void);
 #define SENSOR_IR_CINTA_Pin GPIO_PIN_12
 #define SENSOR_IR_CINTA_GPIO_Port GPIOB
 #define SENSOR_IR_CINTA_EXTI_IRQn EXTI15_10_IRQn
+#define BTN_STOP_Pin GPIO_PIN_13
+#define BTN_STOP_GPIO_Port GPIOB
+#define BTN_STOP_EXTI_IRQn EXTI15_10_IRQn
+#define BTN_RESET_Pin GPIO_PIN_14
+#define BTN_RESET_GPIO_Port GPIOB
+#define BTN_RESET_EXTI_IRQn EXTI15_10_IRQn
 #define BombaSuccion_Pin GPIO_PIN_15
 #define BombaSuccion_GPIO_Port GPIOA
 #define ValvulaRetencion_Pin GPIO_PIN_3
