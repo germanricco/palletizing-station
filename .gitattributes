@@ -1,0 +1,20 @@
+# Normaliza finales de línea: LF en el repositorio y en el working tree, en Windows y Linux.
+* text=auto eol=lf
+
+# Scripts de Windows necesitan CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.pdf  binary
+*.npy  binary
+*.bin  binary
+*.elf  binary
+*.zip  binary
+
+# Código de terceros (ST HAL/CMSIS): fuera de las estadísticas de lenguaje de GitHub
+firmware_estacion_paletizado/Drivers/** linguist-vendored
