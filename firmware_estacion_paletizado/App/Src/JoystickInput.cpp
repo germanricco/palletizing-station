@@ -4,12 +4,12 @@
  */
 
 #include "JoystickInput.hpp"
+#include "Config.hpp"
 
 JoystickInput::JoystickInput(volatile uint32_t* direccion_memoria_x, volatile uint32_t* direccion_memoria_y,
 		GPIO_TypeDef* puerto_sw_asignado, uint16_t pin_sw_asignado)
     : ptr_raw_x(direccion_memoria_x), ptr_raw_y(direccion_memoria_y),
-	  puerto_sw(puerto_sw_asignado), pin_sw(pin_sw_asignado),
-	  tiempo_inicio_debounce(0), en_proceso_debounce(false),
+	  _pulsador(puerto_sw_asignado, pin_sw_asignado, Config::PULSADOR_ANTIRREBOTE_MS),
 	  _acumuladorX(0U), _acumuladorY(0U), _muestrasAcumuladas(0U) {
 }
 
@@ -41,26 +41,9 @@ void JoystickInput::LeerYReiniciarPromedio(uint32_t& outX, uint32_t& outY) {
 }
 
 void JoystickInput::NotificarInterrupcion(uint16_t pin_disparado) {
-	// FSM: Transicion iniciada exclusivamente por la ISR (Flujo unidireccional)
-	if (pin_disparado == pin_sw && !en_proceso_debounce){
-		tiempo_inicio_debounce = HAL_GetTick();
-		en_proceso_debounce = true;
-	}
+	_pulsador.NotificarInterrupcion(pin_disparado);
 }
 
 bool JoystickInput::HayPulsacionValida() {
-    if (en_proceso_debounce) {
-    	// Evaluacion no bloqueante de la ventana temporal
-        if ((HAL_GetTick() - tiempo_inicio_debounce) >= RETARDO_ANTIRREBOTE_MS) {
-
-        	// FSM: Transicion finalizada exclusivamente por el bucle principal
-            en_proceso_debounce = false;
-
-            // Validacion del estado electrico post-ventana
-            if (HAL_GPIO_ReadPin(puerto_sw, pin_sw) == GPIO_PIN_RESET) {
-            	return true;
-            }
-        }
-    }
-    return false;
+	return _pulsador.HayPulsacionValida();
 }

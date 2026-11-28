@@ -61,11 +61,13 @@ namespace Station {
  *
  * Prioridad absoluta:
  *   Cualquier estado --M00--> Emergency
+ *   Cualquier estado --STOP (pulsador de panel, PB13)--> Emergency
  *
  * En estados Fault y Emergency se bloquean comandos normales, con una unica excepcion:
  *
  *   Fault --M999--> Init
  *   Emergency --M999--> Init
+ *   Fault/Emergency --RESET (pulsador de panel, PB14)--> Init
  *
  * M999 = salida controlada (ver IEC 60204-1 / ISO 13850: un reset nunca debe por si solo
  * reanudar movimiento). Requiere una ventana minima de permanencia (M999_MIN_DWELL_MS) y
@@ -74,6 +76,14 @@ namespace Station {
  * retomar. Fault hoy tiene un disparador real: timeout de FIFO en AutoRunning sin M116
  * (ver AUTO_FIFO_STARVATION_TIMEOUT_MS en onUpdateAutoRunning), ademas de forceFault()
  * disponible para futuros disparadores.
+ *
+ * PULSADORES DE PANEL (STOP / RESET, ver procesarPulsadoresPanel):
+ *   Equivalentes fisicos de M00 y M999, evaluados al inicio de cada vuelta en todos los estados.
+ *   RESET aplica exactamente las mismas reglas que M999 (intentarResetDeFalla) y ademas se
+ *   rechaza con STOP presionado (ISO 13850: no se rearma con el paro accionado). Como no hay
+ *   comando al que responder, el resultado se informa con EVT:STATE (reset exitoso) o
+ *   EVT:RESET_RECHAZADO,<motivo>. STOP es un paro funcional por software sobre un contacto NA:
+ *   no reemplaza a un paro de emergencia cableado (contacto NC que corte la potencia).
  *
  * HOMING BAJO DEMANDA (sub-estado interno, no un GlobalState):
  *   Disponible en Manual y Recording (donde corre procesarTeleoperacion()). El pulsador
@@ -154,7 +164,8 @@ namespace Station {
 Controller::Controller(TerminalSerial& terminal,
                        Joystick& joystickIzquierdo,	Joystick& joystickDerecho,
                        Servo& servoBase, Servo& servoHombro, Servo& servoCodo,
-					   Actuador& efectorFinal, Cinta& cinta)
+					   Actuador& efectorFinal, Cinta& cinta,
+					   Pulsador& pulsadorStop, Pulsador& pulsadorReset)
     : _terminal(terminal),
       _joystickIzquierdo(joystickIzquierdo),
 	  _joystickDerecho(joystickDerecho),
@@ -163,6 +174,8 @@ Controller::Controller(TerminalSerial& terminal,
 	  _servoCodo(servoCodo),
 	  _efectorFinal(efectorFinal),
 	  _cinta(cinta),
+	  _pulsadorStop(pulsadorStop),
+	  _pulsadorReset(pulsadorReset),
       _state(GlobalState::Boot),
       _previousState(GlobalState::Boot),
       _stateChanged(false),
@@ -222,6 +235,9 @@ void Controller::init(void) {
 // UPDATE PRINCIPAL DEL CONTROLADOR
 void Controller::update(uint32_t nowMs) {
     if (!_initialized) init();
+
+    // Pulsadores de panel: lo primero de la vuelta, para que un STOP fisico no espere a nada.
+    procesarPulsadoresPanel(nowMs);
 
     // Cinta transportadora: primero, para que el frenado ante la deteccion no espere al
     // parseo de UART. El EVT:SENSOR se difiere hasta despues del ACK del comando en curso.
@@ -737,6 +753,63 @@ void Controller::runCurrentState(void) {
 }
 
 
+// RESET DE FALLA (comun a M999 y al pulsador RESET)
+const char* Controller::intentarResetDeFalla(uint32_t nowMs) {
+    // Solo valido viniendo de Fault/Emergency, y solo tras una ventana minima de permanencia
+    // (evita que un reflejo -- apretar el mismo boton fisico que ahora dice RESET -- limpie una
+    // falla real sin que nadie evaluo la escena). Siempre aterriza en Init (pasivo).
+    const bool enEstadoDeFalla = (_state == GlobalState::Fault) || (_state == GlobalState::Emergency);
+    if (!enEstadoDeFalla) {
+        return "ERR:INVALID_STATE";
+    }
+    if ((nowMs - _stateEntryTick) < M999_MIN_DWELL_MS) {
+        return "ERR:RESET_TOO_SOON";
+    }
+    transitionTo(GlobalState::Init, nowMs);
+    return nullptr;
+}
+
+
+// PULSADORES DE PANEL (STOP / RESET)
+void Controller::procesarPulsadoresPanel(uint32_t nowMs) {
+    // Ambos se evaluan siempre (una vez por vuelta) para consumir su FSM de antirrebote.
+    const bool stopValido = _pulsadorStop.HayPulsacionValida();
+    const bool resetValido = _pulsadorReset.HayPulsacionValida();
+
+    if (stopValido) {
+        // Mismo efecto que M00. onEnterEmergency corta efector y cinta y emite EVT:EMERGENCY;
+        // si ya se estaba en Emergency, transitionTo no hace nada (no reinicia la ventana de M999).
+        Logger::logINFO("PANEL: STOP fisico presionado.");
+        transitionTo(GlobalState::Emergency, nowMs);
+        return;
+    }
+
+    if (!resetValido) {
+        return;
+    }
+
+    const char* error = nullptr;
+    if (_pulsadorStop.EstaPresionado()) {
+        error = "ERR:STOP_PRESSED";
+    } else {
+        error = intentarResetDeFalla(nowMs);
+    }
+
+    if (error == nullptr) {
+        // Sin comando UART no hay ACK_M999: la PC se resincroniza con EVT:STATE,Init,<previo>.
+        Logger::logINFO("PANEL: RESET fisico aceptado.");
+        enviarEstadoActualPorUart();
+        return;
+    }
+
+    // Motivo sin el prefijo "ERR:" (INVALID_STATE / RESET_TOO_SOON / STOP_PRESSED)
+    char msg[48];
+    std::snprintf(msg, sizeof(msg), "EVT:RESET_RECHAZADO,%s\r\n", error + 4);
+    _terminal.enviarNormal(msg);
+    Logger::logINFO("PANEL: RESET fisico rechazado (%s).", error + 4);
+}
+
+
 // PROCESAMIENTO PRINCIPAL DE COMANDOS UART
 CommandResult Controller::handleUartLine(const char* rawLine, uint32_t nowMs) {
     if (rawLine == nullptr) {
@@ -753,17 +826,11 @@ CommandResult Controller::handleUartLine(const char* rawLine, uint32_t nowMs) {
     if (command == UartCommand::M999_ResetError) {
         // Salida controlada de Fault/Emergency. Se evalua con la misma prioridad que M00,
         // ANTES del bloqueo incondicional de esos dos estados (si no, ese mismo bloqueo se
-        // comeria a M999). Solo valido viniendo de Fault/Emergency, y solo tras una ventana
-        // minima de permanencia (evita que un reflejo -- apretar el mismo boton fisico que
-        // ahora dice RESET -- limpie una falla real sin que nadie evaluo la escena).
-        const bool enEstadoDeFalla = (_state == GlobalState::Fault) || (_state == GlobalState::Emergency);
-        if (!enEstadoDeFalla) {
-            return makeErr("ERR:INVALID_STATE");
+        // comeria a M999). Reglas en intentarResetDeFalla (compartidas con el pulsador RESET).
+        const char* error = intentarResetDeFalla(nowMs);
+        if (error != nullptr) {
+            return makeErr(error);
         }
-        if ((nowMs - _stateEntryTick) < M999_MIN_DWELL_MS) {
-            return makeErr("ERR:RESET_TOO_SOON");
-        }
-        transitionTo(GlobalState::Init, nowMs);
         return makeAck("ACK_M999");
     }
 

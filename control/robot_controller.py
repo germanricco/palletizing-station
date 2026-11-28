@@ -400,6 +400,17 @@ class RobotController:
         elif event_msg.startswith("PICK_"):
             self._handle_pick_event(event_msg)
 
+        elif event_msg.startswith("RESET_RECHAZADO,"):
+            # Pulsador RESET del panel rechazado por el firmware (mismas reglas que M999). El
+            # reset aceptado no llega aca: el firmware lo informa con EVT:STATE,Init,<previo>.
+            motivo = event_msg[len("RESET_RECHAZADO,"):]
+            detalle = {
+                "RESET_TOO_SOON": "espere al menos 1 s en FAULT/EMERGENCY antes de resetear",
+                "STOP_PRESSED": "suelte el pulsador STOP antes de resetear",
+                "INVALID_STATE": "el sistema no esta en FAULT/EMERGENCY",
+            }.get(motivo, motivo)
+            self.logger.warning(f"RESET fisico rechazado: {detalle}.")
+
         else:
             self.logger.warning(f"Evento de hardware no reconocido: {event_msg}")
 

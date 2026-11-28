@@ -477,6 +477,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(SENSOR_IR_CINTA_GPIO_Port, &GPIO_InitStruct);
 
+  /*Configure GPIO pins : BTN_STOP_Pin BTN_RESET_Pin */
+  GPIO_InitStruct.Pin = BTN_STOP_Pin|BTN_RESET_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
   /*Configure GPIO pins : A1P_Pin A2P_Pin */
   GPIO_InitStruct.Pin = A1P_Pin|A2P_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;

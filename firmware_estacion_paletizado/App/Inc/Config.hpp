@@ -101,6 +101,13 @@ namespace Config {
 	constexpr uint32_t PICK_ASENTAMIENTO_MS = 500U;
 
 	/**
+	 * ======== PULSADORES (click de joysticks y panel STOP/RESET) ========
+	 */
+	// Ventana de antirrebote: tras el flanco descendente (EXTI) se espera este tiempo y recien
+	// ahi se lee el pin; si sigue en bajo la pulsacion es valida (ver Pulsador).
+	constexpr uint32_t PULSADOR_ANTIRREBOTE_MS = 50U;
+
+	/**
 	 * ======== SEGURIDAD ========
 	 */
 	// Watchdog independiente (IWDG, oscilador LSI ~40 kHz, rango 30-60 kHz): prescaler /32 y recarga

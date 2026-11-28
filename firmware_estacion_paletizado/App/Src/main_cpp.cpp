@@ -9,7 +9,9 @@
 #include "StationController.hpp"
 #include "SensorIR.hpp"
 #include "Cinta.hpp"
+#include "Pulsador.hpp"
 
+#include "main.h"
 #include "stm32f1xx_hal.h"
 #include <cstdio>
 #include <cstring>
@@ -28,13 +30,13 @@ volatile uint32_t buffer_global_adc[4];
 
 // Joystick
 Joystick joystick_izquierdo(&buffer_global_adc[0], &buffer_global_adc[1],
-                            GPIOB, GPIO_PIN_5,
+                            A1P_GPIO_Port, A1P_Pin,
                             Config::JOYSTICK_IZQUIERDO_X_CENTER,
                             Config::JOYSTICK_IZQUIERDO_Y_CENTER,
                             Config::JOYSTICK_DEADZONE);
 
 Joystick joystick_derecho(&buffer_global_adc[2], &buffer_global_adc[3],
-                          GPIOB, GPIO_PIN_6,
+                          A2P_GPIO_Port, A2P_Pin,
                           Config::JOYSTICK_DERECHO_X_CENTER,
                           Config::JOYSTICK_DERECHO_Y_CENTER,
                           Config::JOYSTICK_DEADZONE);
@@ -85,11 +87,16 @@ Actuador efector_final(&TIM2->CCR1, &TIM2->CCR2, 49, 800);
 // Terminal
 TerminalSerial terminal(&huart1);
 
+// Pulsadores de panel (NA, pull-up externo: activos en bajo)
+Pulsador pulsador_stop(BTN_STOP_GPIO_Port, BTN_STOP_Pin, Config::PULSADOR_ANTIRREBOTE_MS);
+Pulsador pulsador_reset(BTN_RESET_GPIO_Port, BTN_RESET_Pin, Config::PULSADOR_ANTIRREBOTE_MS);
+
 // Controlador
 Station::Controller stationController(terminal,
 									joystick_izquierdo, joystick_derecho,
 									servo_base, servo_hombro, servo_codo,
-									efector_final, cinta_transportadora);
+									efector_final, cinta_transportadora,
+									pulsador_stop, pulsador_reset);
 
 
 // ==== INICIALIZACION DEL SISTEMA ====
@@ -217,17 +224,27 @@ extern "C" void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
     }
 }
 
-// Interrupcion externa (evento de pulsador)
+// Interrupcion externa (evento de pulsador o sensor)
 extern "C" void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-    if (GPIO_Pin == GPIO_PIN_5)
+    if (GPIO_Pin == A1P_Pin)
     {
         joystick_izquierdo.NotificarInterrupcion(GPIO_Pin);
     }
 
-    if (GPIO_Pin == GPIO_PIN_6)
+    if (GPIO_Pin == A2P_Pin)
     {
         joystick_derecho.NotificarInterrupcion(GPIO_Pin);
+    }
+
+    if (pulsador_stop.PinCoincide(GPIO_Pin))
+    {
+        pulsador_stop.NotificarInterrupcion(GPIO_Pin);
+    }
+
+    if (pulsador_reset.PinCoincide(GPIO_Pin))
+    {
+        pulsador_reset.NotificarInterrupcion(GPIO_Pin);
     }
 
     if (sensor_fin_cinta.pinCoincide(GPIO_Pin))
