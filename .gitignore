@@ -1,38 +1,44 @@
-# Entornos Virtuales
+# Entornos virtuales de Python
 venv/
 env/
 .env/
 
-# Archivos compilados de Python
+# Python
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 
-# Configuraciones de IDE (Opcional)
+# IDEs
 .vscode/
 .idea/
 
-# STM32CubeIDE / Eclipse
+# STM32CubeIDE / Eclipse (estado local del workspace)
 .settings/
 .metadata/
 *.prefs
 
-# Build
+# Salidas de compilación del firmware
 Debug/
 Release/
+build/
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+*.o
+*.d
+*.su
+*.cyclo
 
-# Archivos temporales
+# Temporales y logs de ejecución
 *.log
 *.tmp
-
-# Archivos de log
 logs/
 
-# Archivos de Trajectory Repository
+# Trayectorias grabadas localmente (TrajectoryRepository)
 trajectories/
-
-# Archivos de documentacion
-documents/venv/
-venv/
 
 # Documentacion de trabajo local
 docs/
